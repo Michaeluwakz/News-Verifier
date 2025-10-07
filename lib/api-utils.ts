@@ -1,6 +1,6 @@
 import { Article, NewsAPIResponse } from '@/types';
 
-const NEWS_API_KEY = process.env.NEXT_PUBLIC_NEWS_API_KEY || process.env.NEWS_API_KEY;
+const NEWS_API_KEY = process.env.NEWS_API_KEY || process.env.NEXT_PUBLIC_NEWS_API_KEY;
 
 /**
  * Fetch news from NewsAPI
@@ -55,7 +55,13 @@ export async function fetchNews(params: {
   
   queryParams.append('pageSize', pageSize.toString());
   queryParams.append('page', page.toString());
-  queryParams.append('apiKey', NEWS_API_KEY || '');
+  
+  if (!NEWS_API_KEY) {
+    console.error('❌ NEWS_API_KEY is not set!');
+    throw new Error('NEWS_API_KEY environment variable is required');
+  }
+  
+  queryParams.append('apiKey', NEWS_API_KEY);
 
   // Determine endpoint
   const endpoint = query || from || to || sources
@@ -63,21 +69,24 @@ export async function fetchNews(params: {
     : 'top-headlines';
 
   try {
-    const response = await fetch(
-      `https://newsapi.org/v2/${endpoint}?${queryParams.toString()}`,
-      {
-        next: { revalidate: 300 }, // Cache for 5 minutes
-      }
-    );
+    const url = `https://newsapi.org/v2/${endpoint}?${queryParams.toString()}`;
+    console.log('🔍 Fetching from NewsAPI:', endpoint, 'with params:', Object.fromEntries(queryParams));
+    
+    const response = await fetch(url, {
+      next: { revalidate: 300 }, // Cache for 5 minutes
+    });
 
     if (!response.ok) {
-      throw new Error(`NewsAPI error: ${response.statusText}`);
+      const errorData = await response.json().catch(() => ({ message: response.statusText }));
+      console.error('❌ NewsAPI error:', response.status, errorData);
+      throw new Error(`NewsAPI error: ${errorData.message || response.statusText}`);
     }
 
     const data: NewsAPIResponse = await response.json();
+    console.log('✅ NewsAPI success:', data.totalResults, 'articles found');
     return data;
   } catch (error) {
-    console.error('Error fetching news:', error);
+    console.error('❌ Error fetching news:', error);
     throw error;
   }
 }
